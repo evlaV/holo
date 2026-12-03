@@ -1,0 +1,34 @@
+From 3e0d12038f6e78a8f5f7cefeb1b1a7e5bd969f0c Mon Sep 17 00:00:00 2001
+From: Christoph Wolk <cwo.kde@posteo.net>
+Date: Mon, 30 Nov 2026 11:32:42 +0100
+Subject: [PATCH] declarativeimports/core: close irrelevant tooltips on touch
+ press
+
+Simple ToolTipArea tooltips (i.e. not interactive nor pinned open) close
+when the pointer enters them. But this does not work with touch, where
+they remain stuck open.
+
+Instead, close them on touch press (unless interactive or pinned open).
+---
+ src/declarativeimports/core/tooltipdialog.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/declarativeimports/core/tooltipdialog.cpp b/src/declarativeimports/core/tooltipdialog.cpp
+index 2aceb544b..afa407aab 100644
+--- a/src/declarativeimports/core/tooltipdialog.cpp
++++ b/src/declarativeimports/core/tooltipdialog.cpp
+@@ -99,6 +99,11 @@ bool ToolTipDialog::event(QEvent *e)
+         }
+     } else if (e->type() == QEvent::Leave) {
+         dismiss();
++    } else if (e->type() == QEvent::TouchBegin && !m_interactive) {
++        QTouchEvent *te = static_cast<QTouchEvent *>(e);
++        if (te->touchPointStates() & Qt::TouchPointPressed) {
++            dismiss();
++        }
+     }
+ 
+     return PopupPlasmaWindow::event(e);
+-- 
+GitLab
+
