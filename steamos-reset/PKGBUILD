@@ -2,20 +2,20 @@
 
 pkgbase='steamos-reset'
 pkgname='steamos-reset'
-_srctag=jupiter-20260924.1
+_srctag=jupiter-20261125.1
 pkgver=${_srctag#jupiter-}
-pkgrel=2
-arch=('x86_64')
+pkgrel=1
+arch=('any')
 url='https://github.com/evlav/steamos-reset'
 pkgdesc='Backend and CLI to reset SteamOS to a freshly installed state'
 license=('GPL')
-depends=('curl' 'bash' 'steamos-efi' 'steamos-atomupd-client' 'jq')
+depends=('curl' 'bash' 'steamos-efi' 'steamos-atomupd-client' 'jq' 'polkit')
 optdepends=(
     'steamos-alias: for steamos-alias compatibility symlinks'
 )
 makedepends=('git')
 source=("${pkgbase}::git+https://github.com/evlav/steamos-reset#tag=${_srctag}")
-sha256sums=('2aa562fa1ef19997be5ebf4d099e7e2a5c1854c8c61ff3f90a75631d9a239da7')
+sha256sums=('fb2ac09f2f3a1630ed5724b6454ada97e4c9fed15805bc724d302a5784e066ad')
 
 build() {
     cd "$pkgbase"
