@@ -1,0 +1,31 @@
+From 4ac756182e1b94b899e93811dd4283eadce303ff Mon Sep 17 00:00:00 2001
+From: David Redondo <kde@david-redondo.de>
+Date: Wed, 2 Dec 2026 15:36:29 +0100
+Subject: [PATCH 1/2] globalshortcuts: Allow modifier-only shortcuts
+
+It's possible to set them in systemsettings, no reason they should not be
+enterable here.
+
+
+(cherry picked from commit 7783a33019d2ec936bd042ba568566572890e0b6)
+
+Co-authored-by: David Redondo <kde@david-redondo.de>
+---
+ src/GlobalShortcutsDialog.qml | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/GlobalShortcutsDialog.qml b/src/GlobalShortcutsDialog.qml
+index 3ae6b31b..7843650f 100644
+--- a/src/GlobalShortcutsDialog.qml
++++ b/src/GlobalShortcutsDialog.qml
+@@ -74,6 +74,7 @@ PortalDialog {
+                     KQC.KeySequenceItem {
+                         id: keySequenceItem
+                         Layout.alignment: Qt.AlignRight
++                        patterns: KQC.ShortcutPattern.Modifier |  KQC.ShortcutPattern.ModifierAndKey
+                         showCancelButton: true
+                         keySequence: delegate.model.keySequence
+                         onKeySequenceModified: {
+-- 
+2.55.0
+
