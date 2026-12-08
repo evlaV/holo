@@ -1,0 +1,88 @@
+# Maintainer: Jan Alexander Steffens (heftig) <heftig@archlinux.org>
+# Contributor: Ionut Biru <ibiru@archlinux.org>
+
+pkgbase=lib32-dbus
+pkgname=(
+  lib32-dbus
+)
+pkgver=1.16.6
+pkgrel=1.1 # Rebuild for Holo
+pkgdesc="Freedesktop.org message bus system - 32-bit"
+url="https://www.freedesktop.org/wiki/Software/dbus/"
+arch=(x86_64)
+license=("AFL-2.1 OR GPL-2.0-or-later")
+depends=(
+  dbus
+  lib32-glibc
+  lib32-systemd
+)
+makedepends=(
+  git
+  lib32-glib2
+  meson
+  python
+  systemd
+)
+source=(
+  "git+https://gitlab.freedesktop.org/dbus/dbus.git?signed#tag=dbus-$pkgver"
+  0001-Arch-Linux-tweaks-lib32.patch
+)
+b2sums=('9d8cad65a88053eb55a25ab5fafd9614e95b565e57168219a3fb6d6f39c525f72b276f25fe73532be53574e693bd52d68ffd9f046c1b79673d71b87c8318c0d1'
+        '0beb35be7a5e9f54c4cb19063dd3794ab1e002075bb0001f0cc4fb7533d8387a0cd90c2a222a38364720598741e18a9e330d16d251bd5c52720bf2f5015b8fec')
+validpgpkeys=(
+  DA98F25C0871C49A59EAFF2C4DE8FF2A63C7CC90  # Simon McVittie <simon.mcvittie@collabora.co.uk>
+)
+
+prepare() {
+  cd dbus
+
+  git apply -3 ../0001-Arch-Linux-tweaks-lib32.patch
+}
+
+build() {
+  local meson_options=(
+    --cross-file lib32
+    -D apparmor=disabled
+    -D dbus_user=dbus
+    -D doxygen_docs=disabled
+    -D ducktype_docs=disabled
+    -D kqueue=disabled
+    -D launchd=disabled
+    -D libaudit=disabled
+    -D message_bus=false
+    -D qt_help=disabled
+    -D relocation=disabled
+    -D selinux=disabled
+    -D tools=false
+    -D x11_autolaunch=disabled
+    -D xml_docs=disabled
+  )
+
+  arch-meson dbus build "${meson_options[@]}"
+  meson compile -C build
+}
+
+check() {
+  meson test -C build --print-errorlogs
+}
+
+package_lib32-dbus() {
+  depends+=(
+    libsystemd.so
+  )
+  provides=(
+    lib32-libdbus
+    libdbus-1.so
+  )
+  conflicts=(lib32-libdbus)
+  replaces=(lib32-libdbus)
+
+  meson install -C build --destdir "$pkgdir"
+
+  rm -r "$pkgdir/usr/include"
+
+  mkdir -p "$pkgdir/usr/share/licenses"
+  ln -s dbus "$pkgdir/usr/share/licenses/$pkgname"
+}
+
+# vim:set sw=2 sts=-1 et:
