@@ -2,9 +2,9 @@
 
 pkgbase=linux-firmware-holo
 pkgname=(linux-firmware-holo-whence linux-firmware-holo)
-_tag=20261005.1
+_tag=20261208.1 # Holo: when linux-firmware is updated past version 20261124, the change included in this package's 20261208.1 version should be reverted.
 pkgver=${_tag//-/.}
-pkgrel=2
+pkgrel=1
 pkgdesc="Holo provided firmware files for Linux"
 url="https://github.com/evlav/linux-firmware-holo"
 license=(
@@ -24,7 +24,7 @@ options=(
   !debug
 )
 source=("git+https://github.com/evlav/linux-firmware-holo.git#tag=$_tag")
-sha256sums=('cc03f36d91a39f9eabcf87b7a45d2b99c14475b4d5b93ed7fc4c93783c32f1e2')
+sha256sums=('06671fc15d9d95b8bb47d436846759bb26047b803271f39df12af8f4b7d87878')
 
 package_linux-firmware-holo-whence() {
   pkgdesc+=" - contains the WHENCE license file which documents the vendor license details"
