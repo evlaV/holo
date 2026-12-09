@@ -1,7 +1,7 @@
 # Maintainer: Martyn Welch <martyn.welch@collabora.com>
 
 pkgname=holo-session-selection
-pkgver=1.1
+pkgver=1.2
 pkgrel=1
 pkgdesc="Holo desktop session selection scripts and configuration files."
 arch=(any)
@@ -13,7 +13,7 @@ source=(
         holo.conf
 )
 sha256sums=('15496dc2ea3c2c4fe8a54a044f0e9b0c8ed93c8c29683831a72d2c0d6428110b'
-            '03fb4a104e643ef8133f4d4c28fa45d311e3ad61bd71002490c0795f4246e24e')
+            '4d336711f7786b83202a7fe4c869dae8ed1257b242691d3b9f6f45189764d13c')
 
 package() {
   install -D -m755 "$srcdir"/holo-session-select "$pkgdir"/usr/bin/holo-session-select
