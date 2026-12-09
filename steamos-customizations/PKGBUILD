@@ -1,7 +1,7 @@
 # Maintainer: Holo Team
 
 pkgname=steamos-customizations
-_srctag=jupiter-20261104.1
+_srctag=jupiter-20261116.1
 _srcver=${_srctag#jupiter-}
 pkgver=${_srcver//-/.}
 pkgrel=1
@@ -15,7 +15,7 @@ conflicts=('steamos-customizations-jupiter<20260930.1')
 replaces=('steamos-customizations-jupiter')
 provides=('steamos-customizations-jupiter')
 source=("${pkgname}::git+https://github.com/evlav/steamos-customizations.git#tag=${_srctag}")
-sha256sums=('5c5d55c4119a1d1106590bfdcd87f1d0a8c603a3cf3233a5a94738f65ce408e6')
+sha256sums=('e84fdc51f4893f894a4def991440de9eb7ddde7b83721232d41f4083a9fab4e0')
 
 package() {
 	cd "${pkgname}"
