@@ -1,0 +1,31 @@
+# Maintainer: Holo Team
+
+pkgname=holo-config-inputplumber-udev-misc-devices
+pkgver=1.0
+pkgrel=1
+pkgdesc='Holo customizations - configuration for InputPlumber, UDev rules for misc devices like from Lenovo and Asus '
+arch=('any')
+url='https://github.com/evlav/holo'
+license=('LGPLv2+')
+source=(
+    'udev-hwdb.d_60-inputplumber-asus.hwdb'
+    'udev-hwdb.d_60-inputplumber-lenovo.hwdb'
+    'udev-rules.d_90-inputplumber.rules'
+)
+b2sums=(
+    '8573650f609c343e49cc161820b0c974be0a56d7f7a78b1dce88f41fad53a62bcd18e54565b7538ce560e6fad4b270bf1ed516913cfb51d316b599700eb81086'
+    '23cedb0c61c2312c282dd0c70b5c01fe156774f8d6fc0ab94567ae4893a972a69ecc9c1e56ab79fa8dfe86c409037dea024dff8c09421920db37013e0b513d86'
+    '7ec184f21cf16a992224d8ad33f706a0ce5523731c80eb93d400f5635e10362201f45a7cfde6f0589174c96926a50569f062bcffe895242eaf3daa990c47f4db'
+)
+
+package() {
+    echo "Installing udev hwdb.d files:"
+    for file in $(echo udev-hwdb.d_*.hwdb); do
+	install -v -D -m 0644 "${file}" "${pkgdir}"/usr/lib/udev/hwdb.d/"${file/udev-hwdb.d_/}"
+    done
+
+    echo "Installing udev rules.d files:"
+    for file in $(echo udev-rules.d_*.rules); do
+	install -v -D -m 0644 "${file}" "${pkgdir}"/usr/lib/udev/rules.d/"${file/udev-rules.d_/}"
+    done
+}
