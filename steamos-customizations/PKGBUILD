@@ -1,10 +1,10 @@
 # Maintainer: Holo Team
 
 pkgname=steamos-customizations
-_srctag=jupiter-20261027.1
+_srctag=jupiter-20261116.1
 _srcver=${_srctag#jupiter-}
 pkgver=${_srcver//-/.}
-pkgrel=2
+pkgrel=1
 pkgdesc='SteamOS customizations - This package installs various SteamOS-specific files'
 arch=('any')
 url='http://repo.steampowered.com'
@@ -15,7 +15,7 @@ conflicts=('steamos-customizations-jupiter<20260930.1')
 replaces=('steamos-customizations-jupiter')
 provides=('steamos-customizations-jupiter')
 source=("${pkgname}::git+https://github.com/evlav/steamos-customizations.git#tag=${_srctag}")
-sha256sums=('58e7eb288660139cec91168798ada08f167253a1252b1f6c17194025665d9df5')
+sha256sums=('e84fdc51f4893f894a4def991440de9eb7ddde7b83721232d41f4083a9fab4e0')
 
 package() {
 	cd "${pkgname}"

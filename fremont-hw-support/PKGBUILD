@@ -4,7 +4,7 @@ pkgname=fremont-hw-support
 _srctag=fremont-20260807.1
 _srcver=${_srctag#fremont-}
 pkgver=${_srcver//-/.}
-pkgrel=1
+pkgrel=2
 arch=('any')
 url="https://github.com/evlav/fremont-hw-support"
 pkgdesc="Fremont HW support package"
@@ -12,9 +12,13 @@ license=('proprietary')
 depends=()
 optdepends=()
 makedepends=('rsync' 'git' 'openssh')
-source=("git+https://github.com/evlav/fremont-hw-support.git#tag=$_srctag")
-sha512sums=('21959c1fce46a6efcd659fc19d4713345869a1a3d7c34c3a63fd270aa8b638ce2bb394e8c3178c97f66d28133f8661edf44b9eb1b79ee6fa5152c011fcb58814')
+source=("git+https://github.com/evlav/fremont-hw-support.git#tag=$_srctag"
+       'udev_80-vlv-fremont-wobt.rules')
+sha512sums=('21959c1fce46a6efcd659fc19d4713345869a1a3d7c34c3a63fd270aa8b638ce2bb394e8c3178c97f66d28133f8661edf44b9eb1b79ee6fa5152c011fcb58814'
+            'f894031121cc29266dec718f4ed3537edb1c02210caad2137fad208152d645e71d119b7aea61ae4aa930a5922df15f15429f25a49431a982d10c90f98282e2d7')
 
 package() {
   rsync -a "$srcdir"/fremont-hw-support/* "$pkgdir"
+
+  install -v -D -m 0644 'udev_80-vlv-fremont-wobt.rules' "${pkgdir}"/usr/lib/udev/rules.d/'80-vlv-fremont-wobt.rules'
 }
