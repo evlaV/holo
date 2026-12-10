@@ -1,0 +1,361 @@
+From 51250d65fa68722545333ab7257a3411aa423969 Mon Sep 17 00:00:00 2001
+From: Milosz Jakubczyk <fishsudo@gmail.com>
+Date: Wed, 21 Oct 2026 10:40:15 +0200
+Subject: [PATCH 2/2] Track every held global shortcut, not just the last one
+
+Triggering a shortcut force-released whatever shortcut was held before
+it, so tapping Meta while holding push-to-talk ended push-to-talk.
+Remember every pressed key that triggered a shortcut instead, and
+release a shortcut once none of its keys are pressed anymore. Pressing
+a key that is already recorded as pressed is treated as a lost release.
+
+BUG: 484525
+(cherry picked from commit 10535cf0f4fa3924ea45b39770f8d54eb80bac01)
+---
+ autotests/shortcutstest.cpp     | 178 ++++++++++++++++++++++++++++++++
+ src/globalshortcutsregistry.cpp |  59 +++++++----
+ src/globalshortcutsregistry.h   |  16 ++-
+ 3 files changed, 232 insertions(+), 21 deletions(-)
+
+diff --git a/autotests/shortcutstest.cpp b/autotests/shortcutstest.cpp
+index 46448d7..038cb05 100644
+--- a/autotests/shortcutstest.cpp
++++ b/autotests/shortcutstest.cpp
+@@ -32,10 +32,19 @@ private Q_SLOTS:
+     void testHeldShortcut();
+     void testBacktabRelease_data();
+     void testBacktabRelease();
++    void testShortcutDuringHeldShortcut_data();
++    void testShortcutDuringHeldShortcut();
++    void testOverlappingHeldShortcuts();
++    void testShortcutWithTwoHeldKeys_data();
++    void testShortcutWithTwoHeldKeys();
++    void testHeldShortcutUnregistered();
++    void testLostRelease();
++    void testLostReleaseWithoutModifier();
+ 
+ private:
+     void sendKeyCombination(QKeyCombination keyCombination, ShortcutKeyState state);
+     void sendKeyCombinationPressAndRelease(QKeyCombination keyCombination);
++    static QList<bool> activeStates(const QSignalSpy &spy, QAction *action);
+ 
+     std::unique_ptr<KGlobalAccelD> m_globalacceld;
+     KGlobalAccel *m_globalaccel;
+@@ -98,6 +107,17 @@ void ShortcutsTest::sendKeyCombinationPressAndRelease(QKeyCombination keyCombina
+     sendKeyCombination(keyCombination, ShortcutKeyState::Released);
+ }
+ 
++QList<bool> ShortcutsTest::activeStates(const QSignalSpy &spy, QAction *action)
++{
++    QList<bool> states;
++    for (const QList<QVariant> &arguments : spy) {
++        if (arguments.at(0).value<QAction *>() == action) {
++            states.append(arguments.at(1).toBool());
++        }
++    }
++    return states;
++}
++
+ void ShortcutsTest::initTestCase()
+ {
+     QStandardPaths::setTestModeEnabled(true);
+@@ -457,6 +477,164 @@ void ShortcutsTest::testBacktabRelease()
+     m_globalaccel->removeAllShortcuts(action.get());
+ }
+ 
++void ShortcutsTest::testShortcutDuringHeldShortcut_data()
++{
++    QTest::addColumn<QKeySequence>("secondShortcut");
++
++    QTest::newRow("key") << QKeySequence(Qt::Key_F14);
++    QTest::newRow("mod+key") << QKeySequence(Qt::ControlModifier | Qt::Key_F14);
++    QTest::newRow("modifier-only Meta") << QKeySequence(Qt::MetaModifier);
++}
++
++void ShortcutsTest::testShortcutDuringHeldShortcut()
++{
++    QFETCH(QKeySequence, secondShortcut);
++
++    auto held = std::make_unique<QAction>();
++    held->setObjectName(QStringLiteral("HeldDuringOtherShortcut"));
++    QVERIFY(KGlobalAccel::setGlobalShortcut(held.get(), QKeySequence(Qt::Key_F13)));
++    auto other = std::make_unique<QAction>();
++    other->setObjectName(QStringLiteral("OtherDuringHeldShortcut"));
++    QVERIFY(KGlobalAccel::setGlobalShortcut(other.get(), secondShortcut));
++    QSignalSpy activeSpy(m_globalaccel, &KGlobalAccel::globalShortcutActiveChanged);
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Pressed);
++    QTRY_COMPARE(activeStates(activeSpy, held.get()), QList<bool>{true});
++
++    sendKeyCombinationPressAndRelease(secondShortcut[0]);
++    QTRY_COMPARE(activeStates(activeSpy, other.get()), (QList<bool>{true, false}));
++    QCOMPARE(activeStates(activeSpy, held.get()), QList<bool>{true});
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Released);
++    QTRY_COMPARE(activeStates(activeSpy, held.get()), (QList<bool>{true, false}));
++
++    m_globalaccel->removeAllShortcuts(held.get());
++    m_globalaccel->removeAllShortcuts(other.get());
++}
++
++void ShortcutsTest::testOverlappingHeldShortcuts()
++{
++    auto first = std::make_unique<QAction>();
++    first->setObjectName(QStringLiteral("FirstOverlappingShortcut"));
++    QVERIFY(KGlobalAccel::setGlobalShortcut(first.get(), QKeySequence(Qt::Key_F13)));
++    auto second = std::make_unique<QAction>();
++    second->setObjectName(QStringLiteral("SecondOverlappingShortcut"));
++    QVERIFY(KGlobalAccel::setGlobalShortcut(second.get(), QKeySequence(Qt::Key_F14)));
++    QSignalSpy activeSpy(m_globalaccel, &KGlobalAccel::globalShortcutActiveChanged);
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Pressed);
++    sendKeyCombination(Qt::Key_F14, ShortcutKeyState::Pressed);
++    QTRY_COMPARE(activeStates(activeSpy, second.get()), QList<bool>{true});
++    QCOMPARE(activeStates(activeSpy, first.get()), QList<bool>{true});
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Released);
++    QTRY_COMPARE(activeStates(activeSpy, first.get()), (QList<bool>{true, false}));
++    QCOMPARE(activeStates(activeSpy, second.get()), QList<bool>{true});
++
++    sendKeyCombination(Qt::Key_F14, ShortcutKeyState::Released);
++    QTRY_COMPARE(activeStates(activeSpy, second.get()), (QList<bool>{true, false}));
++
++    m_globalaccel->removeAllShortcuts(first.get());
++    m_globalaccel->removeAllShortcuts(second.get());
++}
++
++void ShortcutsTest::testShortcutWithTwoHeldKeys_data()
++{
++    QTest::addColumn<bool>("releaseFirstPressedFirst");
++
++    QTest::newRow("released in press order") << true;
++    QTest::newRow("released in reverse order") << false;
++}
++
++void ShortcutsTest::testShortcutWithTwoHeldKeys()
++{
++    QFETCH(bool, releaseFirstPressedFirst);
++
++    auto action = std::make_unique<QAction>();
++    action->setObjectName(QStringLiteral("ShortcutWithTwoHeldKeys"));
++    QVERIFY(KGlobalAccel::setGlobalShortcut(action.get(), QList<QKeySequence>{QKeySequence(Qt::Key_F13), QKeySequence(Qt::Key_F14)}));
++    QSignalSpy activeSpy(m_globalaccel, &KGlobalAccel::globalShortcutActiveChanged);
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Pressed);
++    sendKeyCombination(Qt::Key_F14, ShortcutKeyState::Pressed);
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), QList<bool>{true});
++
++    sendKeyCombination(releaseFirstPressedFirst ? Qt::Key_F13 : Qt::Key_F14, ShortcutKeyState::Released);
++    QVERIFY(!activeSpy.wait(100));
++    QCOMPARE(activeStates(activeSpy, action.get()), QList<bool>{true});
++
++    sendKeyCombination(releaseFirstPressedFirst ? Qt::Key_F14 : Qt::Key_F13, ShortcutKeyState::Released);
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), (QList<bool>{true, false}));
++
++    m_globalaccel->removeAllShortcuts(action.get());
++}
++
++void ShortcutsTest::testHeldShortcutUnregistered()
++{
++    auto action = std::make_unique<QAction>();
++    action->setObjectName(QStringLiteral("HeldShortcutUnregistered"));
++    QVERIFY(KGlobalAccel::setGlobalShortcut(action.get(), QKeySequence(Qt::Key_F13)));
++    QSignalSpy activeSpy(m_globalaccel, &KGlobalAccel::globalShortcutActiveChanged);
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Pressed);
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), QList<bool>{true});
++
++    QVERIFY(m_globalaccel->setShortcut(action.get(), {QKeySequence(Qt::Key_F15)}, KGlobalAccel::NoAutoloading));
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), (QList<bool>{true, false}));
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Released);
++    QVERIFY(!activeSpy.wait(100));
++    QCOMPARE(activeStates(activeSpy, action.get()), (QList<bool>{true, false}));
++
++    m_globalaccel->removeAllShortcuts(action.get());
++}
++
++void ShortcutsTest::testLostRelease()
++{
++    auto action = std::make_unique<QAction>();
++    action->setObjectName(QStringLiteral("LostReleaseShortcut"));
++    QVERIFY(KGlobalAccel::setGlobalShortcut(action.get(), QKeySequence(Qt::Key_F13)));
++    QSignalSpy activeSpy(m_globalaccel, &KGlobalAccel::globalShortcutActiveChanged);
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Pressed);
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), QList<bool>{true});
++
++    // The release got lost, pressing the key again restarts the shortcut
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Pressed);
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), (QList<bool>{true, false, true}));
++
++    // Autorepeat doesn't end the shortcut
++    m_globalacceld->keyEvent(Qt::Key_F13, ShortcutKeyState::Repeated);
++    QVERIFY(!activeSpy.wait(100));
++    QCOMPARE(activeStates(activeSpy, action.get()), (QList<bool>{true, false, true}));
++
++    sendKeyCombination(Qt::Key_F13, ShortcutKeyState::Released);
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), (QList<bool>{true, false, true, false}));
++
++    m_globalaccel->removeAllShortcuts(action.get());
++}
++
++void ShortcutsTest::testLostReleaseWithoutModifier()
++{
++    auto action = std::make_unique<QAction>();
++    action->setObjectName(QStringLiteral("LostReleaseWithoutModifierShortcut"));
++    QVERIFY(KGlobalAccel::setGlobalShortcut(action.get(), QKeySequence(Qt::ControlModifier | Qt::Key_F13)));
++    QSignalSpy activeSpy(m_globalaccel, &KGlobalAccel::globalShortcutActiveChanged);
++
++    sendKeyCombination(Qt::ControlModifier | Qt::Key_F13, ShortcutKeyState::Pressed);
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), QList<bool>{true});
++
++    // F13 without Ctrl ends the shortcut without starting it again
++    m_globalacceld->keyEvent(Qt::Key_F13, ShortcutKeyState::Pressed);
++    QTRY_COMPARE(activeStates(activeSpy, action.get()), (QList<bool>{true, false}));
++
++    m_globalacceld->keyEvent(Qt::Key_F13, ShortcutKeyState::Released);
++    QVERIFY(!activeSpy.wait(100));
++    QCOMPARE(activeStates(activeSpy, action.get()), (QList<bool>{true, false}));
++
++    m_globalaccel->removeAllShortcuts(action.get());
++}
++
+ QTEST_MAIN(ShortcutsTest)
+ 
+ #include "shortcutstest.moc"
+diff --git a/src/globalshortcutsregistry.cpp b/src/globalshortcutsregistry.cpp
+index 79c1f62..1df982a 100644
+--- a/src/globalshortcutsregistry.cpp
++++ b/src/globalshortcutsregistry.cpp
+@@ -362,6 +362,32 @@ bool GlobalShortcutsRegistry::isShortcutAvailable(const QKeySequence &shortcut,
+     });
+ }
+ 
++void GlobalShortcutsRegistry::releaseHeldKey(int key)
++{
++    const QList<GlobalShortcut *> released = m_heldShortcuts.values(key);
++    if (released.isEmpty()) {
++        return;
++    }
++    m_heldShortcuts.remove(key);
++
++    for (GlobalShortcut *shortcut : released) {
++        const bool stillHeld = std::find(m_heldShortcuts.cbegin(), m_heldShortcuts.cend(), shortcut) != m_heldShortcuts.cend();
++        if (!stillHeld) {
++            shortcut->context()->component()->emitGlobalShortcutEvent(*shortcut, ShortcutKeyState::Released);
++        }
++    }
++}
++
++void GlobalShortcutsRegistry::releaseHeldShortcut(GlobalShortcut *shortcut)
++{
++    const qsizetype removed = m_heldShortcuts.removeIf([shortcut](QMultiHash<int, GlobalShortcut *>::iterator it) {
++        return it.value() == shortcut;
++    });
++    if (removed) {
++        shortcut->context()->component()->emitGlobalShortcutEvent(*shortcut, ShortcutKeyState::Released);
++    }
++}
++
+ static void correctKeyEvent(int &keyQt)
+ {
+     int keyMod = keyQt & Qt::KeyboardModifierMask;
+@@ -398,6 +424,12 @@ bool GlobalShortcutsRegistry::keyEvent(int keyQt, ShortcutKeyState state)
+     const int key = keyQt & ~Qt::KeyboardModifierMask;
+     const Qt::KeyboardModifiers modifiers = static_cast<Qt::KeyboardModifiers>(keyQt & Qt::KeyboardModifierMask);
+     bool handled = false;
++
++    if (state == ShortcutKeyState::Pressed && key) {
++        // If this key is still pressed for a held shortcut, its release got lost
++        releaseHeldKey(key);
++    }
++
+     switch (key) {
+     case 0:
+         // Invalid key code
+@@ -437,13 +469,7 @@ bool GlobalShortcutsRegistry::keyEvent(int keyQt, ShortcutKeyState state)
+     }
+ 
+     if (state == ShortcutKeyState::Released) {
+-        // Only end the shortcut when the key that triggered it is released. Releasing an
+-        // unrelated key while the shortcut is held (e.g. push-to-talk) must not interrupt it.
+-        if (m_lastShortcut && key == m_lastShortcutKey) {
+-            m_lastShortcut->context()->component()->emitGlobalShortcutEvent(*m_lastShortcut, state);
+-            m_lastShortcut = nullptr;
+-            m_lastShortcutKey = 0;
+-        }
++        releaseHeldKey(key);
+     }
+ 
+     return handled;
+@@ -528,20 +554,19 @@ bool GlobalShortcutsRegistry::processKey(int keyQt, ShortcutKeyState state)
+     data.append(shortcut->context()->component()->friendlyName());
+     data.append(shortcut->friendlyName());
+ 
+-    if (m_lastShortcut && m_lastShortcut != shortcut) {
+-        m_lastShortcut->context()->component()->emitGlobalShortcutEvent(*m_lastShortcut, ShortcutKeyState::Released);
+-    }
+-
+     if (!isShortcutAllowed(shortcut)) {
+         return false;
+     }
+ 
+     // Invoke the action
+     shortcut->context()->component()->emitGlobalShortcutEvent(*shortcut, state);
+-    m_lastShortcut = shortcut;
++
+     // The sequence may still contain unrelated keys typed before the shortcut, so only
+-    // remember the last key, which is the one that is being held down.
+-    m_lastShortcutKey = normalizedSequence[normalizedSequence.count() - 1].key();
++    // record the last key, which is the one that is being held down.
++    const int heldKey = normalizedSequence[normalizedSequence.count() - 1].key();
++    if (!m_heldShortcuts.contains(heldKey, shortcut)) {
++        m_heldShortcuts.insert(heldKey, shortcut);
++    }
+ 
+     return true;
+ }
+@@ -814,11 +839,7 @@ bool GlobalShortcutsRegistry::unregisterKey(const QKeySequence &key, GlobalShort
+         return false;
+     }
+ 
+-    if (shortcut && shortcut == m_lastShortcut) {
+-        m_lastShortcut->context()->component()->emitGlobalShortcutEvent(*m_lastShortcut, ShortcutKeyState::Released);
+-        m_lastShortcut = nullptr;
+-        m_lastShortcutKey = 0;
+-    }
++    releaseHeldShortcut(shortcut);
+ 
+     _active_keys.remove(key, shortcut);
+     return true;
+diff --git a/src/globalshortcutsregistry.h b/src/globalshortcutsregistry.h
+index 54d129d..641002f 100644
+--- a/src/globalshortcutsregistry.h
++++ b/src/globalshortcutsregistry.h
+@@ -236,8 +236,20 @@ private:
+      */
+     bool isShortcutAllowed(const GlobalShortcut *shortcut) const;
+ 
+-    GlobalShortcut *m_lastShortcut = nullptr;
+-    int m_lastShortcutKey = 0;
++    /**
++     * Mark @a key as released and emit release events for the shortcuts that no longer
++     * have any of their keys pressed.
++     */
++    void releaseHeldKey(int key);
++
++    /**
++     * Emit a release event for @a shortcut if it is currently held.
++     */
++    void releaseHeldShortcut(GlobalShortcut *shortcut);
++
++    // Pressed keys that triggered a shortcut, mapped to the shortcuts they hold
++    QMultiHash<int, GlobalShortcut *> m_heldShortcuts;
++
+     QTimer m_refreshServicesTimer;
+     uint64_t m_serial = 0;
+ };
+-- 
+2.55.0
+
