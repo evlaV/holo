@@ -1,0 +1,42 @@
+From e57d8f846c1207449322988721d03a2e2898599a Mon Sep 17 00:00:00 2001
+From: Christoph Wolk <cwo.kde@posteo.net>
+Date: Mon, 30 Nov 2026 13:27:48 +0000
+Subject: [PATCH] declarativeimports/core: stop tooltip timer on button release
+
+In particular with touch, we might get press events before hover events.
+Unless specified not to this, pressing a child of the ToolTipArea will
+close the tooltip and stop the timer. But if we recieve them in the
+other order, we stop-and-hide, then start the timer.
+
+Instead also stop the timer on button release. We keep showing the
+tooltip if it's already up to support showing the tooltip on
+press-and-hold.
+
+
+(cherry picked from commit ffb65346b2d25a46eab8793ea2fae6d6d0dd07ea)
+
+Co-authored-by: Christoph Wolk <cwo.kde@posteo.net>
+---
+ src/declarativeimports/core/tooltiparea.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/declarativeimports/core/tooltiparea.cpp b/src/declarativeimports/core/tooltiparea.cpp
+index 511d07692..290819542 100644
+--- a/src/declarativeimports/core/tooltiparea.cpp
++++ b/src/declarativeimports/core/tooltiparea.cpp
+@@ -397,6 +397,12 @@ bool ToolTipArea::childMouseEventFilter(QQuickItem *item, QEvent *event)
+     if (event->type() == QEvent::MouseButtonPress && m_hideOnClick) {
+         hideToolTip();
+     }
++    if (event->type() == QEvent::MouseButtonRelease && m_hideOnClick) {
++        // with touch in particular, we may receive press before hoverEnter, so stop the timer
++        // to avoid showing the tooltip after quick tap, but don't hide it so things can do hold
++        // to show tooltip
++        m_showTimer.stop();
++    }
+     return QQuickItem::childMouseEventFilter(item, event);
+ }
+ 
+-- 
+GitLab
+
