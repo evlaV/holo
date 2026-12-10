@@ -1,7 +1,7 @@
 # Maintainer: Ludovico de Nittis <ludovico.denittis@collabora.com>
 
 pkgname=atomupd-daemon
-pkgver=0.20261125.0
+pkgver=0.20261201.0
 pkgrel=1
 pkgdesc='Atomic updates daemon'
 arch=('x86_64')
@@ -15,7 +15,7 @@ depends=('dbus' 'glib2' 'json-glib' 'steamos-atomupd-client' 'polkit' 'systemd')
 provides=("${pkgname}")
 conflicts=("${pkgname}")
 source=("${pkgname}::git+https://github.com/evlav/atomupd-daemon#tag=v${pkgver}")
-sha256sums=('d7ea4f5c91d5adb6c66f05517d7f66e2acc3a43d13336450fbf047a99b6f47eb')
+sha256sums=('f025b498ded81db5734a6f48e03cb4193acb710ef86a6f72571d10620d2797f5')
 
 build() {
   arch-meson "${pkgname}" build
