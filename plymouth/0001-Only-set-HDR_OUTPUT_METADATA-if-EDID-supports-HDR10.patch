@@ -1,0 +1,162 @@
+From 18d410188d237b8b920162096d75d453fb43c6a9 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?N=C3=ADcolas=20F=2E=20R=2E=20A=2E=20Prado?=
+ <nfraprado@collabora.com>
+Date: Thu, 10 Dec 2026 16:24:09 -0500
+Subject: [PATCH] Only set HDR_OUTPUT_METADATA if EDID supports HDR10
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Patch 'drm: clear connector HDR_OUTPUT_METADATA' assigned a zeroed blob
+to HDR_OUTPUT_METADATA in order to make the handover to the compositor
+smoother. However this regressed the builtin panel of LCD and OLED
+steamdecks which now exhibit a black frame right before the logo
+animation.
+
+That regression is due to the fact that the amdgpu driver forces a
+modeset whenever the old or new HDR_OUTPUT_METADATA property is unset
+during atomic check (even when going between a zeroed blob and an unset
+property), and that gamescope turns out to only set the property if the
+display supports HDR10, which is not the case for either panel. HDR10
+support is determined by gamescope by checking that the EDID contains a
+CTA extension block exposing the SMPTE ST 2084 (PQ) EOTF and the BT2020
+RGB Colorimetry.
+
+Extend plymouth to mimic the gamescope behavior so that the handover is
+as smooth as possible. This still won't take into account if the user
+has explicitly disabled HDR (in the Steam settings) or through
+gamescope's display-specific lua scripts, for those cases future work
+will be needed to expose the setting to plymouth.
+
+Signed-off-by: Nícolas F. R. A. Prado <nfraprado@collabora.com>
+---
+ src/plugins/renderers/drm/plugin.c | 106 +++++++++++++++++++++++++++++
+ 1 file changed, 106 insertions(+)
+
+diff --git a/src/plugins/renderers/drm/plugin.c b/src/plugins/renderers/drm/plugin.c
+index c7af5db04d38..75aadcb74a9a 100644
+--- a/src/plugins/renderers/drm/plugin.c
++++ b/src/plugins/renderers/drm/plugin.c
+@@ -721,6 +721,105 @@ ply_renderer_connector_set_content_type_game (ply_renderer_backend_t *backend,
+         drmModeFreeConnector (connector);
+ }
+ 
++#define EDID_BLOCK_SIZE                        128
++#define EDID_FIRST_EXTENSION_BLOCK             1
++
++#define CTA_EXT_TAG                            0x02
++#define CTA_EXT_TAG_OFFSET                     0
++#define CTA_EXT_DATA_END_BYTE_OFFSET           2
++#define CTA_EXT_DATA_BLOCK_START_OFFSET        4
++
++#define CTA_DATA_BLOCK_HEADER_OFFSET           0
++#define CTA_DATA_BLOCK_TAG_SHIFT               5
++#define CTA_DATA_BLOCK_TAG_EXTENDED            7
++#define CTA_DATA_BLOCK_LEN_MASK                0x1f
++#define CTA_DATA_BLOCK_HEADER_SIZE             1
++#define CTA_DATA_BLOCK_EXT_TAG_OFFSET          1
++#define CTA_DATA_BLOCK_EXT_TAG_HDR_STATIC      6
++#define CTA_DATA_BLOCK_EXT_TAG_COLORIMETRY     5
++
++#define HDR_STATIC_BLOCK_EOTF_OFFSET           2
++#define HDR_STATIC_EOTF_PQ                     (1 << 2)
++
++#define COLORIMETRY_BLOCK_FLAGS_OFFSET         2
++#define COLORIMETRY_BT2020_RGB                 (1 << 7)
++
++static bool
++ply_renderer_connector_supports_hdr10 (ply_renderer_backend_t *backend,
++                                       drmModeConnector       *connector)
++{
++        drmModePropertyPtr prop;
++        drmModePropertyBlobPtr blob;
++        const uint8_t *edid;
++        bool has_pq_eotf = false;
++        bool has_bt2020_rgb = false;
++        size_t block;
++        int i;
++
++        for (i = 0; i < connector->count_props; i++) {
++                prop = drmModeGetProperty (backend->device_fd, connector->props[i]);
++                if (!prop)
++                        continue;
++
++                if (!(prop->flags & DRM_MODE_PROP_BLOB) ||
++                    strcmp (prop->name, "EDID") != 0) {
++                        drmModeFreeProperty (prop);
++                        continue;
++                }
++                drmModeFreeProperty (prop);
++
++                if (connector->prop_values[i] == 0)
++                        return false;
++
++                blob = drmModeGetPropertyBlob (backend->device_fd, connector->prop_values[i]);
++                if (!blob)
++                        return false;
++
++                edid = blob->data;
++                int nblocks = blob->length / EDID_BLOCK_SIZE;
++                for (block = EDID_FIRST_EXTENSION_BLOCK; block < nblocks; block++) {
++                        const uint8_t *ext = edid + block * EDID_BLOCK_SIZE;
++                        size_t end, offset;
++
++                        if (ext[CTA_EXT_TAG_OFFSET] != CTA_EXT_TAG)
++                                continue;
++
++                        if (ext[CTA_EXT_DATA_END_BYTE_OFFSET] > EDID_BLOCK_SIZE)
++                                continue;
++
++                        end = ext[CTA_EXT_DATA_END_BYTE_OFFSET];
++
++                        for (offset = CTA_EXT_DATA_BLOCK_START_OFFSET; offset < end;) {
++                                uint8_t tag = ext[offset + CTA_DATA_BLOCK_HEADER_OFFSET] >> CTA_DATA_BLOCK_TAG_SHIFT;
++                                uint8_t len = ext[offset + CTA_DATA_BLOCK_HEADER_OFFSET] & CTA_DATA_BLOCK_LEN_MASK;
++
++                                if (offset + CTA_DATA_BLOCK_HEADER_SIZE + len > end)
++                                        break;
++
++                                if (tag == CTA_DATA_BLOCK_TAG_EXTENDED &&
++                                    len >= CTA_DATA_BLOCK_EXT_TAG_OFFSET) {
++                                        uint8_t ext_tag = ext[offset + CTA_DATA_BLOCK_EXT_TAG_OFFSET];
++
++                                        if (ext_tag == CTA_DATA_BLOCK_EXT_TAG_HDR_STATIC &&
++                                            len >= HDR_STATIC_BLOCK_EOTF_OFFSET &&
++                                            (ext[offset + HDR_STATIC_BLOCK_EOTF_OFFSET] & HDR_STATIC_EOTF_PQ))
++                                                has_pq_eotf = true;
++                                        else if (ext_tag == CTA_DATA_BLOCK_EXT_TAG_COLORIMETRY &&
++                                                 len >= COLORIMETRY_BLOCK_FLAGS_OFFSET &&
++                                                 (ext[offset + COLORIMETRY_BLOCK_FLAGS_OFFSET] & COLORIMETRY_BT2020_RGB))
++                                                has_bt2020_rgb = true;
++                                }
++                                offset += CTA_DATA_BLOCK_HEADER_SIZE + len;
++                        }
++                }
++
++                drmModeFreePropertyBlob (blob);
++                return has_pq_eotf && has_bt2020_rgb;
++        }
++
++        return false;
++}
++
+ static void
+ ply_renderer_connector_clear_hdr_output_metadata (ply_renderer_backend_t *backend,
+                                                   uint32_t                connector_id)
+@@ -735,6 +834,13 @@ ply_renderer_connector_clear_hdr_output_metadata (ply_renderer_backend_t *backen
+         if (!connector)
+                 return;
+ 
++        if (!ply_renderer_connector_supports_hdr10 (backend, connector)) {
++                ply_trace ("Connector %u lacks HDR10 support, leaving HDR_OUTPUT_METADATA alone",
++                           connector_id);
++                drmModeFreeConnector (connector);
++                return;
++        }
++
+         for (i = 0; i < connector->count_props; i++) {
+                 prop = drmModeGetProperty (backend->device_fd, connector->props[i]);
+                 if (!prop)
+-- 
+2.56.0
+
