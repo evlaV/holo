@@ -6,7 +6,7 @@
 
 pkgname=plymouth
 pkgver=22.02.122
-pkgrel=7.8
+pkgrel=7.9
 pkgdesc='Graphical boot splash screen'
 arch=('x86_64')
 url='https://www.freedesktop.org/wiki/Software/Plymouth/'
@@ -56,6 +56,7 @@ source=("https://www.freedesktop.org/software/$pkgname/releases/$pkgname-$pkgver
         # https://gitlab.steamos.cloud/holo-team/tasks/-/work_items/2286
         # Holo specific config change, unlikely to be upstreamable
         '0001-src-plymouthd.defaults-Increase-DeviceTimeout-from-8.patch' 
+	'0001-Only-set-HDR_OUTPUT_METADATA-if-EDID-supports-HDR10.patch'  # Holo: Fix black frame on decks from previous HDR_OUTPUT_METADATA patch. Unclear how upstreamable it is, seems gamescope specific, but could go together with that patch.
 )
 
 sha256sums=('100551442221033ce868c447ad6c74d831d209c18ae232b98ae0207e34eadaeb'
@@ -79,7 +80,8 @@ sha256sums=('100551442221033ce868c447ad6c74d831d209c18ae232b98ae0207e34eadaeb'
             '6ab2fbf2f8d28f59cb3320d673df47b2d5d8495a7fcf40807ed0b03bbf385e04'
             'd8ff7508a443356c8c7f2f4457a8c41936f7261afb0085eb9a15376d29bc71f0'
             '38c800c3f5849737b2f63a32a2bdd6a50f61d2f1b9fe6e0b2b15aea0dca641d4'
-            '297626b10b5c24555c2fa055847aaf57dc440cdd8f6b5a1582daa490aca7a36a')
+            '297626b10b5c24555c2fa055847aaf57dc440cdd8f6b5a1582daa490aca7a36a'
+            'e398996bfbede8c502509e5d72a6b1f4c07b7851b364a22de5d351f69cfe1fa3')
 
 prepare() {
   cd "$pkgname-$pkgver"
