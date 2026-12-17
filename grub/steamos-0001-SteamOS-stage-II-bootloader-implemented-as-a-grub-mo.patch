@@ -1,4 +1,4 @@
-From d559be93704cbfe21644a7ed46d26369d52e099b Mon Sep 17 00:00:00 2001
+From 6f76470ffb73855b97c5b8f8b72ae728673ad5dc Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Vivek=20Das=C2=A0Mohapatra?= <vivek@collabora.com>
 Date: Wed, 23 Jan 2019 19:19:11 +0000
 Subject: [PATCH 1/5] SteamOS stage II bootloader implemented as a grub module
@@ -12,9 +12,10 @@ The details are at:
  configure.ac                      |    4 +
  grub-core/Makefile.core.def       |    7 +
  grub-core/commands/efi/steamenv.c | 2007 +++++++++++++++++++++++++++++
- util/grub.d/10_linux.in           |   23 +
+ util/grub.d/10_linux.in           |   31 +-
+ util/grub.d/00_header.in          |   83 +-
  util/grub.d/30_os-prober.in       |   17 +
- 4 files changed, 2066 insertions(+)
+ 7 files changed, 2092 insertions(+), 65 deletions(-)
  create mode 100644 grub-core/commands/efi/steamenv.c
 
 diff --git a/conf/Makefile.common b/conf/Makefile.common
@@ -37,10 +38,10 @@ index 7ef171b2b..91aaf8291 100644
  
  CPPFLAGS_DEFAULT = -DGRUB_FILE=\"$(subst $(srcdir)/,,$<)\"
 diff --git a/configure.ac b/configure.ac
-index 47a96c36f..3dce29ac6 100644
+index 058d6b36c..1545f670e 100644
 --- a/configure.ac
 +++ b/configure.ac
-@@ -1543,6 +1543,10 @@ AC_SUBST(TARGET_LDFLAGS_OLDMAGIC)
+@@ -1555,6 +1555,10 @@ AC_SUBST(TARGET_LDFLAGS_OLDMAGIC)
  
  LDFLAGS="$TARGET_LDFLAGS"
  
@@ -71,7 +72,7 @@ index 0cf155128..c00ea346c 100644
    efi = commands/efi/efifwsetup.c;
 diff --git a/grub-core/commands/efi/steamenv.c b/grub-core/commands/efi/steamenv.c
 new file mode 100644
-index 000000000..9ca973109
+index 000000000..0293799b3
 --- /dev/null
 +++ b/grub-core/commands/efi/steamenv.c
 @@ -0,0 +1,2007 @@
@@ -2083,10 +2084,10 @@ index 000000000..9ca973109
 +  grub_unregister_command (boot);
 +}
 diff --git a/util/grub.d/10_linux.in b/util/grub.d/10_linux.in
-index 62da9bae3..99c5671a0 100644
+index de379e671..00a82d62a 100644
 --- a/util/grub.d/10_linux.in
 +++ b/util/grub.d/10_linux.in
-@@ -31,7 +31,7 @@ else
+@@ -32,7 +32,7 @@ CLASS="--class gnu-linux --class gnu --class os"
  if [ "x${GRUB_DISTRIBUTOR}" = "x" ] ; then
    OS=GNU/Linux
  else
@@ -2095,7 +2096,7 @@ index 62da9bae3..99c5671a0 100644
    CLASS="--class $(echo ${GRUB_DISTRIBUTOR} | tr 'A-Z' 'a-z' | cut -d' ' -f1|LC_ALL=C sed 's,[^[:alnum:]_],_,g') ${CLASS}"
  fi
  
-@@ -137,7 +140,11 @@ linux_entry ()
+@@ -129,7 +129,11 @@ linux_entry ()
        if [ "x$GRUB_GFXPAYLOAD_LINUX" != xtext ]; then
  	  echo "	load_video" | sed "s/^/$submenu_indentation/"
        fi
@@ -2108,7 +2109,7 @@ index 62da9bae3..99c5671a0 100644
    fi
  
    echo "	insmod gzio" | sed "s/^/$submenu_indentation/"
-@@ -159,9 +166,15 @@ linux_entry ()
+@@ -151,9 +155,15 @@ linux_entry ()
  	echo	'$(echo "$message" | grub_quote)'
  EOF
    fi
@@ -2126,7 +2127,7 @@ index 62da9bae3..99c5671a0 100644
    if test -n "${initrd}" ; then
      # TRANSLATORS: ramdisk isn't identifier. Should be translated.
      if [ x"$quiet_boot" = x0 ] || [ x"$type" != xsimple ]; then
-@@ -210,6 +223,13 @@ prepare_root_cache=
+@@ -202,6 +212,13 @@ prepare_root_cache=
  boot_device_id=
  title_correction_code=
  
@@ -2140,7 +2141,7 @@ index 62da9bae3..99c5671a0 100644
  # Extra indentation to add to menu entries in a submenu. We're not in a submenu
  # yet, so it's empty. In a submenu it will be equal to '\t' (one tab).
  submenu_indentation=""
-@@ -284,6 +304,12 @@ for linux in ${reverse_sorted_list}; do
+@@ -276,6 +293,12 @@ for linux in ${reverse_sorted_list}; do
        initramfs=`grep CONFIG_INITRAMFS_SOURCE= "${config}" | cut -f2 -d= | tr -d \"`
    fi
  
@@ -2154,12 +2155,12 @@ index 62da9bae3..99c5671a0 100644
      # "UUID=" and "ZFS=" magic is parsed by initrd or initramfs.  Since there's
      # no initrd or builtin initramfs, it can't work here.
 diff --git a/util/grub.d/30_os-prober.in b/util/grub.d/30_os-prober.in
-index da5f28876..ca7bc6629 100644
+index 7bd6d67d1..1808f4e9a 100644
 --- a/util/grub.d/30_os-prober.in
 +++ b/util/grub.d/30_os-prober.in
-@@ -224,6 +224,23 @@ EOF
-       cat <<EOF
- 	chainloader ${EFIPATH}
+@@ -278,6 +278,23 @@ EOF
+             fi
+         cat << EOF
  }
 +EOF
 +    ;;
@@ -2179,13 +2180,13 @@ index da5f28876..ca7bc6629 100644
 +	configfile ${GRUBCFG}
 +}
  EOF
-     ;;
-     linux)
+ 	    echo "submenu '$(gettext_printf "Advanced options for %s" "${OS} $onstr" | grub_quote)' \$menuentry_id_option 'osprober-gnulinux-advanced-$boot_device_id' {"
+ 	    is_top_level=false
 diff --git a/util/grub.d/00_header.in b/util/grub.d/00_header.in
-index 6a316a5ba..366d9b035 100644
+index 48253206f..384661ede 100644
 --- a/util/grub.d/00_header.in
 +++ b/util/grub.d/00_header.in
-@@ -175,6 +175,18 @@ EOF
+@@ -217,6 +217,27 @@ EOF
      font="`make_system_path_relative_to_its_root "${font_path}"`"
  fi
  
@@ -2196,15 +2197,24 @@ index 6a316a5ba..366d9b035 100644
 +steamenv_quiet="loglevel=3 splash quiet plymouth.ignore-serial-consoles fbcon=vc:4-6"
 +steamenv_noisy="loglevel=5 sysrq_always_enabled plymouth.ignore-show-splash fbcon=nodefer"
 +steamenv_verbosity=""
++
++# Export variables so they're available in submenus
++export steamenv_loader_mode
++export steamenv_kernel_mode
++export steamenv_quiet
++export steamenv_noisy
++export steamenv_verbosity
++
 +timeout=0
 +timeout_style=menu
++
 +steamenv_init
 +## end steamenv header sub block
 +
  if loadfont \$font ; then
  EOF
  	    else
-@@ -185,7 +199,7 @@ EOF
+@@ -227,7 +248,7 @@ EOF
  	fi
  
      cat << EOF
@@ -2213,7 +2223,7 @@ index 6a316a5ba..366d9b035 100644
    load_video
    insmod gfxterm
  EOF
-@@ -280,66 +294,6 @@ EOF
+@@ -322,66 +343,6 @@ EOF
      fi
  fi
  
@@ -2281,5 +2291,5 @@ index 6a316a5ba..366d9b035 100644
      cat <<EOF
  cmosclean $GRUB_BUTTON_CMOS_ADDRESS
 -- 
-2.39.5
+2.53.0
 
